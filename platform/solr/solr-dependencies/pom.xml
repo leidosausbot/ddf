@@ -173,18 +173,7 @@
                     <groupId>com.github.spotbugs</groupId>
                     <artifactId>spotbugs-annotations</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>io.netty</groupId>
-                    <artifactId>netty-transport</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>io.netty</groupId>
-                    <artifactId>netty-handler</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>io.netty</groupId>
-                    <artifactId>netty-common</artifactId>
-                </exclusion>
+                <!-- OS/arch-classified native jar; classes-only netty-transport-classes-epoll below is sufficient -->
                 <exclusion>
                     <groupId>io.netty</groupId>
                     <artifactId>netty-transport-native-epoll</artifactId>
@@ -206,6 +195,57 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!--
+            Required by ZooKeeper's ClientCnxnSocketNetty (needed for ZooKeeper client TLS,
+            which ClientCnxnSocketNIO does not support). netty-transport-classes-epoll is the
+            classes-only artifact (no native library, no OS/arch classifier) - NettyUtils falls
+            back to NioEventLoopGroup when the native epoll library isn't present, which is fine
+            for this client-side use.
+        -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <!-- Transitive dependency of netty-transport; declared explicitly so Embed-Dependency can match it. -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-resolver</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-buffer</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-handler</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <!-- Transitive dependency of netty-handler; declared explicitly so Embed-Dependency can match it. -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-codec</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <!-- Classes-only (no native library); pulled in transitively by netty-handler and
+             netty-transport-classes-epoll. Declared explicitly so Embed-Dependency can match it. -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-native-unix-common</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-common</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-classes-epoll</artifactId>
+            <version>${netty.version}</version>
+        </dependency>
     </dependencies>
     <build>
         <plugins>
@@ -223,7 +263,17 @@
                             org.apache.solr.client.api.util.*;version=${solr.version},
                             org.apache.solr.common.*;version=${solr.version},
                             org.apache.zookeeper.*;version=${solr.zookeeper.version},
-                            com.fasterxml.jackson.*;version=${jackson.version}
+                            com.fasterxml.jackson.*;version=${jackson.version},
+                            <!--
+                                netty, required by ZooKeeper's ClientCnxnSocketNetty for ZK client TLS.
+                                io.netty.util.internal.shaded.org.jctools.* (Netty's vendored JCTools) gets
+                                exported unversioned alongside it - bnd re-adds packages excluded from
+                                Export-Package when another exported package's `uses:=` clause still
+                                references them (io.netty.util.internal depends on them internally).
+                                Harmless: this is Netty's own private vendored copy, not a package any other
+                                bundle is expected to import.
+                            -->
+                            io.netty.*;version=${netty.osgi.version}
                         </Export-Package>
                         <Embed-Dependency>
                             solr-api,
@@ -232,7 +282,15 @@
                             commons-io,
                             httpmime,
                             zookeeper,
-                            zookeeper-jute
+                            zookeeper-jute,
+                            netty-transport,
+                            netty-buffer,
+                            netty-handler,
+                            netty-common,
+                            netty-codec,
+                            netty-resolver,
+                            netty-transport-classes-epoll,
+                            netty-transport-native-unix-common
                         </Embed-Dependency>
                         <Import-Package>
                             org.slf4j;version=${org.slf4j.version},
@@ -258,6 +316,7 @@
                             javax.security.auth.login,
                             javax.security.auth.spi,
                             javax.security.auth.x500,
+                            javax.security.cert,
                             javax.security.sasl,
                             javax.servlet;version="[3.1,4)",
                             javax.servlet.descriptor;version="[3.1,4)",
